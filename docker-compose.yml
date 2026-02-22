@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: players-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: playersdb
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./docker/postgres/data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - playersnet
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: playersapi:latest        # Explicit image name avoids docker trying to pull 'build:latest'
+    container_name: players-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__PlayersDatabase: "Host=postgres;Port=5432;Database=playersdb_dev;Username=players_user;Password=secret;Pooling=true;Ssl Mode=Disable"
+      ASPNETCORE_ENVIRONMENT: Development
+      DEBUGGER_PORT: "4022"
+      DEBUG: 1
+    ports:
+      - "5000:5000"
+      - "4022:4022"
+    networks:
+      - playersnet
+
+networks:
+  playersnet:
+    driver: bridge
